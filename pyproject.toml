@@ -1,0 +1,54 @@
+[project]
+name = "qmd-python"
+version = "0.1.0"
+description = "A minimal Python implementation of QMD - Query Markup Documents"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+authors = [
+    {name = "QMD Python", email = "qmd@example.com"}
+]
+keywords = ["search", "semantic", "bm25", "vector", "sqlite"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
+
+dependencies = [
+    "click>=8.0.0",
+    "sentence-transformers>=2.2.0",
+    "sqlite-vec>=0.1.0",
+    "rich>=13.0.0",
+    "tiktoken>=0.5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-bdd>=7.0.0",
+    "pytest-html>=4.0.0",
+]
+
+[project.scripts]
+qmd = "qmd_python.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["qmd_python"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = "test_*.py"
+python_classes = "Test*"
+python_functions = "test_*"
+bdd_features_base_dir = "tests/features"
+markers = [
+    "slow: marks tests as slow",
+    "integration: marks tests as integration tests",
+]
