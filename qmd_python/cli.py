@@ -228,15 +228,28 @@ def vsearch(query: str, n: int, collection: Optional[str], full: bool):
 @click.option("-n", default=10, help="Number of results")
 @click.option("-c", "--collection", help="Search in specific collection")
 @click.option("--full", is_flag=True, help="Show full document content")
-def query(query: str, n: int, collection: Optional[str], full: bool):
-    """Hybrid search (BM25 + Vector + RRF fusion)"""
+@click.option("--rerank", is_flag=True, help="Use Qwen reranker for better results")
+def query(query: str, n: int, collection: Optional[str], full: bool, rerank: bool):
+    """Hybrid search (BM25 + Vector + RRF fusion + optional reranking)"""
     store = get_store()
     model = EmbeddingModel()
     
+    reranker = None
+    if rerank:
+        from .reranker import QwenReranker
+        with console.status("[bold green]Loading reranker model..."):
+            reranker = QwenReranker()
+    
     with console.status("[bold green]Running hybrid search..."):
-        results = store.hybrid_search(query, model, limit=n, collection=collection)
+        results = store.hybrid_search(
+            query, model, limit=n, 
+            collection=collection,
+            reranker=reranker
+        )
     
     console.print(f"\n[bold]Hybrid results for:[/bold] {query}")
+    if rerank:
+        console.print("[dim](with Qwen reranker)[/dim]")
     display_results(results, query, full)
 
 

@@ -23,6 +23,8 @@ dependencies = [
     "sqlite-vec>=0.1.0",
     "rich>=13.0.0",
     "tiktoken>=0.5.0",
+    "transformers>=4.30.0",
+    "torch>=2.0.0",
 ]
 
 [project.optional-dependencies]

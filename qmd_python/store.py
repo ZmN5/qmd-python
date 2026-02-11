@@ -594,8 +594,9 @@ class Store:
     
     def hybrid_search(self, query: str, embedding_model,
                       limit: int = 10,
-                      collection: Optional[str] = None) -> List[SearchResult]:
-        """Hybrid search: BM25 + Vector + RRF fusion"""
+                      collection: Optional[str] = None,
+                      reranker=None) -> List[SearchResult]:
+        """Hybrid search: BM25 + Vector + RRF fusion + optional reranking"""
         # BM25 search
         fts_results = self.search_fts(query, limit=limit * 2, collection=collection)
         
@@ -612,7 +613,72 @@ class Store:
             weights=[2.0, 2.0]
         )
         
+        # If reranker is provided, do chunked reranking
+        if reranker and fused:
+            return self._rerank_results(query, fused, reranker, limit)
+        
         return fused[:limit]
+    
+    def _rerank_results(self, query: str, results: List[SearchResult], 
+                        reranker, limit: int) -> List[SearchResult]:
+        """Rerank results using cross-encoder with position-aware blending"""
+        # Take top candidates for reranking
+        candidates = results[:min(30, len(results))]
+        
+        # Chunk documents and select best chunk for each
+        docs_to_rerank = []
+        chunk_info = []  # (result_index, chunk_text)
+        
+        for idx, result in enumerate(candidates):
+            content = result.document.content
+            
+            # If already have chunk text from vector search, use it
+            if result.chunk_text:
+                chunk_text = result.chunk_text[:500]
+            else:
+                # Get first chunk
+                chunks = self.chunk_document(content, max_chars=500, overlap_chars=0)
+                chunk_text = chunks[0]['text'] if chunks else content[:500]
+            
+            docs_to_rerank.append(chunk_text)
+            chunk_info.append((idx, chunk_text))
+        
+        # Get reranker scores
+        reranked = reranker.rerank(query, docs_to_rerank)
+        
+        # Position-aware blending with original RRF scores
+        blended = []
+        for doc_idx, rerank_score in reranked:
+            original_result = candidates[doc_idx]
+            rrf_rank = doc_idx
+            
+            # Determine RRF weight based on rank
+            if rrf_rank < 3:
+                rrf_weight = 0.75
+            elif rrf_rank < 10:
+                rrf_weight = 0.60
+            else:
+                rrf_weight = 0.40
+            
+            # Normalize RRF score (capped at 1.0)
+            rrf_score = min(original_result.score, 1.0)
+            
+            # Blend scores
+            blended_score = rrf_weight * rrf_score + (1 - rrf_weight) * rerank_score
+            
+            # Create new result with blended score
+            new_result = SearchResult(
+                document=original_result.document,
+                score=blended_score,
+                source=f"{original_result.source}+rerank",
+                chunk_pos=original_result.chunk_pos,
+                chunk_text=chunk_info[doc_idx][1]
+            )
+            blended.append(new_result)
+        
+        # Sort by blended score and return top results
+        blended.sort(key=lambda x: x.score, reverse=True)
+        return blended[:limit]
     
     def get_document(self, filepath: str) -> Optional[Document]:
         """Get a document by filepath"""
