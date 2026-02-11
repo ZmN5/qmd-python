@@ -25,16 +25,18 @@ def have_collection(temp_db, temp_docs_dir, name, path):
     temp_db.add_collection(name, str(full_path))
 
 
-@given('I have collections', target_fixture='collections_table')
-def have_collections_table(temp_db, temp_docs_dir, table):
+@given('I have collections:')
+def have_collections_table(temp_db, temp_docs_dir, datatable):
     """Create collections from table"""
-    for row in table:
-        name = row['name']
-        path = row['path']
+    # datatable is a list of lists: [['name', 'path'], ['notes', './notes'], ...]
+    headers = datatable[0]
+    for row in datatable[1:]:
+        data = dict(zip(headers, row))
+        name = data['name']
+        path = data['path']
         full_path = temp_docs_dir / path.strip('./')
         full_path.mkdir(parents=True, exist_ok=True)
         temp_db.add_collection(name, str(full_path))
-    return table
 
 
 # When steps

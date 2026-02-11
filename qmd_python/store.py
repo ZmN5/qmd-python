@@ -57,12 +57,16 @@ class Store:
         self.db = sqlite3.connect(db_path)
         self.db.row_factory = sqlite3.Row
         
-        # Load sqlite-vec extension (may fail on some systems)
+        # Enable extension loading
+        self.db.enable_load_extension(True)
+        
+        # Load sqlite-vec extension
         try:
             sqlite_vec.load(self.db)
             self._vec_enabled = True
-        except sqlite3.OperationalError:
-            # Extension loading not authorized, will disable vector features
+        except sqlite3.OperationalError as e:
+            # Extension loading failed
+            print(f"Warning: sqlite-vec extension not loaded: {e}")
             self._vec_enabled = False
         
         # Enable WAL mode for better concurrency
