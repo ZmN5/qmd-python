@@ -229,16 +229,25 @@ def vsearch(query: str, n: int, collection: Optional[str], full: bool):
 @click.option("-c", "--collection", help="Search in specific collection")
 @click.option("--full", is_flag=True, help="Show full document content")
 @click.option("--rerank", is_flag=True, help="Use Qwen reranker for better results")
-def query(query: str, n: int, collection: Optional[str], full: bool, rerank: bool):
+@click.option("--rerank-model", default="Qwen/Qwen3-Reranker-0.6B", 
+              help="Reranker model name (default: Qwen/Qwen3-Reranker-0.6B)")
+def query(query: str, n: int, collection: Optional[str], full: bool, rerank: bool, rerank_model: str):
     """Hybrid search (BM25 + Vector + RRF fusion + optional reranking)"""
     store = get_store()
     model = EmbeddingModel()
     
     reranker = None
     if rerank:
-        from .reranker import QwenReranker
-        with console.status("[bold green]Loading reranker model..."):
-            reranker = QwenReranker()
+        try:
+            from .reranker import QwenReranker
+            with console.status(f"[bold green]Loading reranker ({rerank_model})..."):
+                reranker = QwenReranker(model_name=rerank_model)
+        except ImportError as e:
+            console.print(f"[yellow]Warning: Could not load reranker: {e}[/yellow]")
+            console.print("[dim]Falling back to hybrid search without reranking[/dim]")
+        except Exception as e:
+            console.print(f"[yellow]Warning: Reranker failed to load: {e}[/yellow]")
+            console.print("[dim]Falling back to hybrid search without reranking[/dim]")
     
     with console.status("[bold green]Running hybrid search..."):
         results = store.hybrid_search(
@@ -248,8 +257,8 @@ def query(query: str, n: int, collection: Optional[str], full: bool, rerank: boo
         )
     
     console.print(f"\n[bold]Hybrid results for:[/bold] {query}")
-    if rerank:
-        console.print("[dim](with Qwen reranker)[/dim]")
+    if rerank and reranker:
+        console.print(f"[dim](with {rerank_model})[/dim]")
     display_results(results, query, full)
 
 
