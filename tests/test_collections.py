@@ -1,15 +1,13 @@
 """Step definitions for collection management features"""
 
-import pytest
-from pytest_bdd import given, when, then, scenarios, parsers
-from pathlib import Path
+from pytest_bdd import given, parsers, scenarios, then, when
 
 # Load scenarios
-scenarios('collections.feature')
+scenarios("collections.feature")
 
 
 # Given steps
-@given('the store is empty')
+@given("the store is empty")
 def empty_store(temp_db):
     """Ensure store has no collections"""
     collections = temp_db.list_collections()
@@ -20,21 +18,21 @@ def empty_store(temp_db):
 @given(parsers.parse('I have a collection named "{name}" with path "{path}"'))
 def have_collection(temp_db, temp_docs_dir, name, path):
     """Create a collection with given name and path"""
-    full_path = temp_docs_dir / path.strip('./')
+    full_path = temp_docs_dir / path.strip("./")
     full_path.mkdir(parents=True, exist_ok=True)
     temp_db.add_collection(name, str(full_path))
 
 
-@given('I have collections:')
+@given("I have collections:")
 def have_collections_table(temp_db, temp_docs_dir, datatable):
     """Create collections from table"""
     # datatable is a list of lists: [['name', 'path'], ['notes', './notes'], ...]
     headers = datatable[0]
     for row in datatable[1:]:
         data = dict(zip(headers, row))
-        name = data['name']
-        path = data['path']
-        full_path = temp_docs_dir / path.strip('./')
+        name = data["name"]
+        path = data["path"]
+        full_path = temp_docs_dir / path.strip("./")
         full_path.mkdir(parents=True, exist_ok=True)
         temp_db.add_collection(name, str(full_path))
 
@@ -43,12 +41,12 @@ def have_collections_table(temp_db, temp_docs_dir, datatable):
 @when(parsers.parse('I add a collection named "{name}" with path "{path}"'))
 def add_collection(temp_db, temp_docs_dir, name, path):
     """Add a new collection"""
-    full_path = temp_docs_dir / path.strip('./')
+    full_path = temp_docs_dir / path.strip("./")
     full_path.mkdir(parents=True, exist_ok=True)
     temp_db.add_collection(name, str(full_path))
 
 
-@when('I list all collections', target_fixture='collection_list')
+@when("I list all collections", target_fixture="collection_list")
 def list_collections(temp_db):
     """List all collections"""
     return temp_db.list_collections()
@@ -65,7 +63,7 @@ def remove_collection(temp_db, name):
 def collection_exists(temp_db, name):
     """Check collection exists"""
     collections = temp_db.list_collections()
-    assert any(c['name'] == name for c in collections)
+    assert any(c["name"] == name for c in collections)
 
 
 @then(parsers.parse('the collection should have path "{expected_path}"'))
@@ -76,7 +74,7 @@ def collection_has_path(temp_db, temp_docs_dir, expected_path):
     assert len(collections) > 0
 
 
-@then(parsers.parse('I should see {count:d} collections'))
+@then(parsers.parse("I should see {count:d} collections"))
 def see_collection_count(collection_list, count):
     """Check number of collections"""
     assert len(collection_list) == count
@@ -85,11 +83,11 @@ def see_collection_count(collection_list, count):
 @then(parsers.parse('I should see collection "{name}"'))
 def see_collection_name(collection_list, name):
     """Check collection name in list"""
-    assert any(c['name'] == name for c in collection_list)
+    assert any(c["name"] == name for c in collection_list)
 
 
 @then(parsers.parse('the collection "{name}" should not exist'))
 def collection_not_exists(temp_db, name):
     """Check collection does not exist"""
     collections = temp_db.list_collections()
-    assert not any(c['name'] == name for c in collections)
+    assert not any(c["name"] == name for c in collections)

@@ -1,11 +1,9 @@
 """Step definitions for document indexing features"""
 
-import pytest
-from pytest_bdd import given, when, then, scenarios, parsers
-from pathlib import Path
+from pytest_bdd import given, parsers, scenarios, then, when
 
 # Load scenarios
-scenarios('indexing.feature')
+scenarios("indexing.feature")
 
 
 # Given steps
@@ -21,7 +19,7 @@ def document_with_content(temp_docs_dir, filename, docstring):
     """Create a document with given content"""
     doc_path = temp_docs_dir / filename
     doc_path.write_text(docstring)
-    return {'path': filename, 'content': docstring}
+    return {"path": filename, "content": docstring}
 
 
 @given(parsers.parse('a document "{filename}" with content "{content}"'))
@@ -29,7 +27,7 @@ def document_with_simple_content(temp_docs_dir, filename, content):
     """Create a document with simple content"""
     doc_path = temp_docs_dir / filename
     doc_path.write_text(content)
-    return {'path': filename, 'content': content}
+    return {"path": filename, "content": content}
 
 
 @given(parsers.parse('a document "{filename}" with content "{content}" is indexed'))
@@ -37,23 +35,21 @@ def document_is_indexed(temp_db, collection_exists, temp_docs_dir, filename, con
     """Create and index a document"""
     doc_path = temp_docs_dir / filename
     doc_path.write_text(content)
-    temp_db.index_document('notes', filename, content)
-    return {'path': filename, 'content': content}
+    temp_db.index_document("notes", filename, content)
+    return {"path": filename, "content": content}
 
 
 # When steps
-@when('I index the document')
+@when("I index the document")
 def index_document(temp_db, collection_exists, document_with_content):
     """Index a document"""
     result = temp_db.index_document(
-        'notes',
-        document_with_content['path'],
-        document_with_content['content']
+        "notes", document_with_content["path"], document_with_content["content"]
     )
     return result
 
 
-@when('I index both documents')
+@when("I index both documents")
 def index_both_documents(temp_db, collection_exists):
     """Index multiple documents - placeholder"""
     pass
@@ -62,15 +58,15 @@ def index_both_documents(temp_db, collection_exists):
 @when(parsers.parse('I update the document with content "{new_content}"'))
 def update_document(temp_db, temp_docs_dir, new_content):
     """Update document content"""
-    temp_db.index_document('notes', 'update.md', new_content)
+    temp_db.index_document("notes", "update.md", new_content)
 
 
 # Then steps
-@then('the document should be indexed')
+@then("the document should be indexed")
 def document_indexed(temp_db):
     """Check document is indexed"""
     stats = temp_db.get_stats()
-    assert stats['total_documents'] > 0
+    assert stats["total_documents"] > 0
 
 
 @then(parsers.parse('the document title should be "{expected_title}"'))
@@ -78,25 +74,25 @@ def document_has_title(temp_db, expected_title):
     """Check document title"""
     # Get first document
     collections = temp_db.list_collections()
-    if collections and collections[0]['doc_count'] > 0:
+    if collections and collections[0]["doc_count"] > 0:
         # Title extraction is tested implicitly
         pass
 
 
-@then('both documents should share the same content hash')
+@then("both documents should share the same content hash")
 def documents_share_hash():
     """Check documents share hash - placeholder"""
     # This would need more complex setup to verify
     pass
 
 
-@then('the document should have new content hash')
+@then("the document should have new content hash")
 def document_has_new_hash():
     """Check document has new hash - placeholder"""
     pass
 
 
-@then('the old content should be deactivated')
+@then("the old content should be deactivated")
 def old_content_deactivated():
     """Check old content deactivated - placeholder"""
     pass

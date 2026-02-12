@@ -1,22 +1,23 @@
 """Pytest configuration and fixtures for BDD tests"""
 
-import pytest
-import tempfile
 import shutil
+import tempfile
 from pathlib import Path
 
-from qmd_python import Store
+import pytest
+
+from src.qmd_python import Store
 
 
 @pytest.fixture
 def temp_db():
     """Create a temporary database for testing"""
-    with tempfile.NamedTemporaryFile(suffix='.sqlite', delete=False) as f:
+    with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as f:
         db_path = f.name
-    
+
     store = Store(db_path)
     yield store
-    
+
     store.close()
     Path(db_path).unlink(missing_ok=True)
 
