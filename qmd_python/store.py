@@ -614,7 +614,7 @@ class Store:
         
         # Initialize default expander if not provided
         if query_expander is None:
-            query_expander = QueryExpander(strategy="simple")
+            query_expander = QueryExpander()
         
         # Expand query into multiple variations
         expanded_queries = query_expander.expand(query, num_variations=num_expansions)

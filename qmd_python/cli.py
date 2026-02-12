@@ -232,9 +232,6 @@ def vsearch(query: str, n: int, collection: Optional[str], full: bool):
 @click.option("--rerank-model", default="Qwen/Qwen3-Reranker-0.6B", 
               help="Reranker model name (default: Qwen/Qwen3-Reranker-0.6B)")
 @click.option("--expand", is_flag=True, help="Enable query expansion using local LLM (Qwen3)")
-@click.option("--expansion-strategy", default="llm", 
-              type=click.Choice(['simple', 'llm', 'hybrid']),
-              help="Query expansion strategy (default: llm, uses local Qwen3 model)")
 @click.option("--expansion-model", default="Qwen/Qwen3-1.7B",
               help="Model for query expansion (default: Qwen/Qwen3-1.7B)")
 @click.option("--num-expansions", default=2, help="Number of query variations (default: 2)")
@@ -242,7 +239,7 @@ def vsearch(query: str, n: int, collection: Optional[str], full: bool):
 @click.option("--no-expansion-cache", is_flag=True, help="Disable query expansion cache")
 def query(query: str, n: int, collection: Optional[str], full: bool, 
           rerank: bool, rerank_model: str,
-          expand: bool, expansion_strategy: str, expansion_model: str,
+          expand: bool, expansion_model: str,
           num_expansions: int, show_expanded: bool, no_expansion_cache: bool):
     """
     Hybrid search (BM25 + Vector + RRF fusion + query expansion + reranking)
@@ -251,9 +248,9 @@ def query(query: str, n: int, collection: Optional[str], full: bool,
     improving recall by searching with multiple phrasings in parallel.
     
     Examples:
-        qmd query "authentication flow"
-        qmd query "deployment guide" --expand --show-expanded
-        qmd query "machine learning" --expand --rerank
+        qmd query "project timeline" 
+        qmd query "how to deploy" --expand --show-expanded
+        qmd query "quarterly planning" --expand --rerank
     """
     store = get_store()
     model = EmbeddingModel()
@@ -280,7 +277,6 @@ def query(query: str, n: int, collection: Optional[str], full: bool,
         with console.status(f"[bold green]Loading query expansion model ({expansion_model})..."):
             try:
                 query_expander = QueryExpander(
-                    strategy=expansion_strategy,
                     model_name=expansion_model,
                     use_cache=not no_expansion_cache
                 )
@@ -309,7 +305,7 @@ def query(query: str, n: int, collection: Optional[str], full: bool,
     
     console.print(f"\n[bold]Hybrid results for:[/bold] {query}")
     if expand and query_expander:
-        console.print(f"[dim](with query expansion: {expansion_strategy}, {expansion_model})[/dim]")
+        console.print(f"[dim](with query expansion: {expansion_model})[/dim]")
     if rerank and reranker:
         console.print(f"[dim](with {rerank_model})[/dim]")
     display_results(results, query, full)

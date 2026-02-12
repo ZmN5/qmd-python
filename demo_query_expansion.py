@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 演示查询扩展功能
-展示原始查询如何被扩展为多个变体
+展示原始查询如何使用 LLM 扩展为多个变体
 """
 
 import sys
@@ -14,35 +14,35 @@ query_expansion = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(query_expansion)
 
 QueryExpander = query_expansion.QueryExpander
-LocalLLMExpander = query_expansion.LocalLLMExpander
 LLMCache = query_expansion.LLMCache
 
-def demo_simple_expansion():
-    """使用 simple 策略演示查询扩展"""
+
+def demo_llm_expander():
+    """演示 QueryExpander 配置"""
     print("=" * 70)
-    print("查询扩展示演 - Simple 策略（同义词替换）")
+    print("查询扩展示演 - LLM 策略")
     print("=" * 70)
+    print("""
+QueryExpander 使用本地 Qwen3 模型生成查询变体，与原始 QMD 实现一致。
+
+原始 QMD 实现:
+- 使用 node-llama-cpp 加载 Qwen3 GGUF 模型
+- 本地运行，无需 API
+- SQLite 缓存持久化
+
+Python 实现:
+- 使用 transformers 加载 Qwen3
+- 本地运行，无需 API  
+- SQLite 缓存持久化 (~/.cache/qmd-python/llm_cache.sqlite)
+""")
     
-    expander = QueryExpander(strategy="simple", use_cache=False)
-    
-    test_queries = [
-        "authentication flow",
-        "deployment guide", 
-        "machine learning",
-        "configuration settings"
-    ]
-    
-    for query in test_queries:
-        print(f"\n🔍 原始查询: {query}")
-        print("-" * 50)
-        
-        expanded = expander.expand(query, num_variations=2)
-        
-        for i, eq in enumerate(expanded):
-            marker = "⭐" if eq.source == "original" else "  "
-            weight_str = f"(权重: {eq.weight}x)"
-            source_str = f"[{eq.source}]"
-            print(f"{marker} {i}. {eq.text:<30} {source_str:<10} {weight_str}")
+    # 展示配置（不加载模型）
+    print("📋 默认配置:")
+    print(f"   模型: Qwen/Qwen3-1.7B")
+    print(f"   设备: 自动检测 (CUDA > MPS > CPU)")
+    print(f"   缓存: 启用 (~/.cache/qmd-python/llm_cache.sqlite)")
+    print(f"   TTL:  24小时")
+
 
 def demo_weight_distribution():
     """演示权重分配"""
@@ -66,47 +66,41 @@ def demo_weight_distribution():
   并行检索:
     1. "authentication flow" (2x) -> BM25 + Vector
     2. "authentication flow" (2x) -> BM25 + Vector  [重复以加权]
-    3. "login flow" (1x)         -> BM25 + Vector
-    4. "sign in workflow" (1x)  -> BM25 + Vector
+    3. "login process" (1x)      -> BM25 + Vector     [LLM 生成]
+    4. "sign in workflow" (1x)   -> BM25 + Vector     [LLM 生成]
   
   RRF 融合所有结果 -> 重排序 -> 最终结果
 """)
 
-def demo_llm_expander_mock():
-    """演示 LLM 扩展器的结构（使用 mock）"""
+
+def demo_prompt_format():
+    """演示 Prompt 格式"""
     print("\n" + "=" * 70)
-    print("查询扩展示演 - LLM 策略（结构展示）")
+    print("Prompt 格式（与原始 QMD 一致）")
     print("=" * 70)
     print("""
-LLM 扩展器工作流程:
+Prompt 模板:
+--------------------------------------------------
+Generate 2 alternative ways to search for the same information.
+The alternatives should be semantically similar but use different 
+words or phrasings.
 
-1. 接收查询: "authentication flow"
+Original query: "authentication flow"
 
-2. 构建 Prompt:
-   --------------------------------------------------
-   Generate 2 alternative ways to search for the same information.
-   The alternatives should be semantically similar but use different 
-   words or phrasings.
-   
-   Original query: "authentication flow"
-   
-   Provide only the alternative queries, one per line, without 
-   numbering or quotes:
-   --------------------------------------------------
+Provide only the alternative queries, one per line, without 
+numbering or quotes:
+--------------------------------------------------
 
-3. LLM 生成回复:
-   login process
-   sign in workflow
+LLM 生成回复:
+  login process
+  sign in workflow
 
-4. 解析并返回:
-   ⭐ 0. authentication flow  [original]  (权重: 2.0x)
-      1. login process        [llm]       (权重: 1.0x)
-      2. sign in workflow     [llm]       (权重: 1.0x)
-
-5. 缓存到 SQLite (~/.cache/qmd-python/llm_cache.sqlite)
-   - 24小时过期
-   - 避免重复调用 LLM
+解析结果:
+  ⭐ 0. authentication flow  [original]  (权重: 2.0x)
+     1. login process        [llm]       (权重: 1.0x)
+     2. sign in workflow     [llm]       (权重: 1.0x)
 """)
+
 
 def demo_cache_mechanism():
     """演示缓存机制"""
@@ -148,21 +142,52 @@ def demo_cache_mechanism():
     
     print("\n✅ 缓存验证成功！")
 
+
+def demo_usage():
+    """演示使用方法"""
+    print("\n" + "=" * 70)
+    print("使用方法")
+    print("=" * 70)
+    print("""
+CLI 使用:
+    # 启用查询扩展
+    qmd query "authentication flow" --expand
+    
+    # 显示扩展后的查询
+    qmd query "machine learning" --expand --show-expanded
+    
+    # 使用特定模型
+    qmd query "deployment guide" --expand --expansion-model "Qwen/Qwen3-1.7B"
+    
+    # 禁用缓存
+    qmd query "query" --expand --no-expansion-cache
+    
+    # 组合重排序
+    qmd query "query" --expand --rerank
+
+Python API 使用:
+    from qmd_python.query_expansion import QueryExpander
+    
+    expander = QueryExpander()  # 默认使用 Qwen/Qwen3-1.7B
+    result = expander.expand("your query", num_variations=2)
+    
+    for eq in result:
+        print(f"{eq.text} (weight: {eq.weight}x)")
+
+模型下载:
+    - 首次使用自动从 HuggingFace 下载
+    - 缓存位置: ~/.cache/huggingface/
+    - Qwen3-1.7B 大小: ~3.4GB
+""")
+
+
 if __name__ == "__main__":
-    demo_simple_expansion()
+    demo_llm_expander()
     demo_weight_distribution()
-    demo_llm_expander_mock()
+    demo_prompt_format()
     demo_cache_mechanism()
+    demo_usage()
     
     print("\n" + "=" * 70)
     print("演示完成！")
     print("=" * 70)
-    print("""
-实际使用:
-    qmd query "authentication flow" --expand --show-expanded
-
-或使用 Python API:
-    from qmd_python.query_expansion import QueryExpander
-    expander = QueryExpander(strategy="llm")
-    result = expander.expand("your query", num_variations=2)
-""")
