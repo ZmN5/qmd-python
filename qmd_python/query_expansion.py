@@ -335,15 +335,20 @@ Provide only the alternative queries, one per line, without numbering or quotes:
         lines = [line.strip() for line in response.split('\n') if line.strip()]
         
         for line in lines[:num_variations]:
-            # Clean up the response
-            text = line.strip('"\'- ').strip()
+            # Remove list numbering (1., 2., -, etc.)
+            import re
+            text = re.sub(r'^\d+[.\)]\s*', '', line)  # Remove "1. " or "2) "
+            text = re.sub(r'^[-*]\s*', '', text)      # Remove "- " or "* "
+            text = text.strip('"\'').strip()
             
             # Skip empty lines and exact duplicates
             if not text or text.lower() == original_query.lower():
                 continue
             
-            # Skip lines that look like instructions
-            if text.lower().startswith(('generate', 'provide', 'original', 'alternative')):
+            # Skip lines that look like instructions or are too short
+            if text.lower().startswith(('generate', 'provide', 'original', 'alternative', 'here')):
+                continue
+            if len(text) < 3:  # Too short to be a valid query
                 continue
             
             variations.append(ExpandedQuery(text, weight=1.0, source="llm"))
