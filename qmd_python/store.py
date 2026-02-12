@@ -595,25 +595,66 @@ class Store:
     def hybrid_search(self, query: str, embedding_model,
                       limit: int = 10,
                       collection: Optional[str] = None,
-                      reranker=None) -> List[SearchResult]:
-        """Hybrid search: BM25 + Vector + RRF fusion + optional reranking"""
-        # BM25 search
-        fts_results = self.search_fts(query, limit=limit * 2, collection=collection)
+                      reranker=None,
+                      query_expander=None,
+                      num_expansions: int = 2) -> List[SearchResult]:
+        """
+        Hybrid search: BM25 + Vector + RRF fusion + optional reranking + query expansion
         
-        # Vector search
-        query_embedding = embedding_model.encode(query)
-        vec_results = self.search_vec(query_embedding.tolist(),
-                                       embedding_model.model_name,
-                                       limit=limit * 2,
-                                       collection=collection)
+        Args:
+            query: User search query
+            embedding_model: Model for generating query embeddings
+            limit: Number of results to return
+            collection: Optional collection filter
+            reranker: Optional reranker for result refinement
+            query_expander: Optional query expander for multi-query retrieval
+            num_expansions: Number of query variations to generate (default: 2)
+        """
+        from .query_expansion import QueryExpander
         
-        # RRF fusion (give first 2 lists 2x weight)
-        fused = self.reciprocal_rank_fusion(
-            [fts_results, vec_results],
-            weights=[2.0, 2.0]
-        )
+        # Initialize default expander if not provided
+        if query_expander is None:
+            query_expander = QueryExpander(strategy="simple")
         
-        # If reranker is provided, do chunked reranking
+        # Expand query into multiple variations
+        expanded_queries = query_expander.expand(query, num_variations=num_expansions)
+        
+        # Collect results from all query variations
+        all_fts_results = []
+        all_vec_results = []
+        
+        for eq in expanded_queries:
+            # BM25 search for this query variation
+            fts_results = self.search_fts(eq.text, limit=limit * 2, collection=collection)
+            # Apply weight to scores
+            for r in fts_results:
+                r.score *= eq.weight
+            all_fts_results.append(fts_results)
+            
+            # Vector search for this query variation
+            query_embedding = embedding_model.encode(eq.text)
+            vec_results = self.search_vec(query_embedding.tolist(),
+                                           embedding_model.model_name,
+                                           limit=limit * 2,
+                                           collection=collection)
+            # Apply weight to scores
+            for r in vec_results:
+                r.score *= eq.weight
+            all_vec_results.append(vec_results)
+        
+        # Flatten all result lists for RRF fusion
+        all_result_lists = []
+        for i, eq in enumerate(expanded_queries):
+            if i == 0:  # Original query gets higher weight (2x)
+                all_result_lists.extend([all_fts_results[i], all_vec_results[i]])
+                all_result_lists.extend([all_fts_results[i], all_vec_results[i]])  # Double weight
+            else:
+                all_result_lists.extend([all_fts_results[i], all_vec_results[i]])
+        
+        # RRF fusion of all result lists
+        fused = self.reciprocal_rank_fusion(all_result_lists, weights=None)
+        
+        # If reranker is provided, do chunked reranking using ORIGINAL query
         if reranker and fused:
             return self._rerank_results(query, fused, reranker, limit)
         

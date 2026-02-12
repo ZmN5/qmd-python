@@ -231,11 +231,25 @@ def vsearch(query: str, n: int, collection: Optional[str], full: bool):
 @click.option("--rerank", is_flag=True, help="Use Qwen reranker for better results")
 @click.option("--rerank-model", default="Qwen/Qwen3-Reranker-0.6B", 
               help="Reranker model name (default: Qwen/Qwen3-Reranker-0.6B)")
-def query(query: str, n: int, collection: Optional[str], full: bool, rerank: bool, rerank_model: str):
-    """Hybrid search (BM25 + Vector + RRF fusion + optional reranking)"""
+@click.option("--expand", is_flag=True, help="Enable query expansion for multi-query retrieval")
+@click.option("--expansion-strategy", default="simple", 
+              type=click.Choice(['simple', 'llm', 'hybrid']),
+              help="Query expansion strategy (default: simple)")
+@click.option("--num-expansions", default=2, help="Number of query variations (default: 2)")
+@click.option("--show-expanded", is_flag=True, help="Show expanded queries in output")
+def query(query: str, n: int, collection: Optional[str], full: bool, 
+          rerank: bool, rerank_model: str,
+          expand: bool, expansion_strategy: str, num_expansions: int, show_expanded: bool):
+    """
+    Hybrid search (BM25 + Vector + RRF fusion + query expansion + reranking)
+    
+    Query expansion generates multiple variations of your query to improve recall.
+    Original query gets 2x weight; expanded queries are searched in parallel.
+    """
     store = get_store()
     model = EmbeddingModel()
     
+    # Setup reranker if requested
     reranker = None
     if rerank:
         try:
@@ -249,14 +263,33 @@ def query(query: str, n: int, collection: Optional[str], full: bool, rerank: boo
             console.print(f"[yellow]Warning: Reranker failed to load: {e}[/yellow]")
             console.print("[dim]Falling back to hybrid search without reranking[/dim]")
     
+    # Setup query expander if requested
+    query_expander = None
+    if expand:
+        from .query_expansion import QueryExpander
+        query_expander = QueryExpander(strategy=expansion_strategy)
+        
+        if show_expanded:
+            expanded = query_expander.expand(query, num_variations=num_expansions)
+            console.print("[dim]Expanded queries:[/dim]")
+            for i, eq in enumerate(expanded):
+                weight_str = f"(weight: {eq.weight}x)" if eq.weight != 1.0 else ""
+                source_str = f"[{eq.source}]" if eq.source != "original" else "[original]"
+                console.print(f"  {i+1}. {eq.text} {source_str} {weight_str}")
+            console.print()
+    
     with console.status("[bold green]Running hybrid search..."):
         results = store.hybrid_search(
             query, model, limit=n, 
             collection=collection,
-            reranker=reranker
+            reranker=reranker,
+            query_expander=query_expander,
+            num_expansions=num_expansions
         )
     
     console.print(f"\n[bold]Hybrid results for:[/bold] {query}")
+    if expand:
+        console.print(f"[dim](with query expansion: {expansion_strategy}, {num_expansions} variations)[/dim]")
     if rerank and reranker:
         console.print(f"[dim](with {rerank_model})[/dim]")
     display_results(results, query, full)
