@@ -1,5 +1,6 @@
 """QMD Python - Embedding module for vector search"""
 
+from typing import List, Optional, Union
 
 import numpy as np
 
@@ -16,7 +17,7 @@ class EmbeddingModel:
 
     DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
 
-    def __init__(self, model_name: str | None = None):
+    def __init__(self, model_name: Optional[str] = None):
         if not SENTENCE_TRANSFORMERS_AVAILABLE:
             raise ImportError(
                 "sentence-transformers is required for embeddings. "
@@ -27,7 +28,7 @@ class EmbeddingModel:
         self.model = SentenceTransformer(self.model_name)
         self.dimensions = self.model.get_sentence_embedding_dimension()
 
-    def encode(self, texts: str | list[str]) -> np.ndarray:
+    def encode(self, texts: Union[str, List[str]]) -> np.ndarray:
         """Encode text(s) to embeddings"""
         if isinstance(texts, str):
             texts = [texts]
@@ -44,7 +45,7 @@ class EmbeddingModel:
 
         return embeddings
 
-    def encode_documents(self, texts: list[str], batch_size: int = 32) -> np.ndarray:
+    def encode_documents(self, texts: List[str], batch_size: int = 32) -> np.ndarray:
         """Encode documents in batches"""
         return self.model.encode(
             texts, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=True

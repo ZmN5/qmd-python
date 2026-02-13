@@ -1,6 +1,7 @@
 """QMD Python - Indexer module for generating embeddings"""
 
 from datetime import datetime
+from typing import Optional
 
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
@@ -11,7 +12,7 @@ from .store import Store
 class Indexer:
     """Handles document chunking and embedding generation"""
 
-    def __init__(self, store: Store, model: EmbeddingModel | None = None):
+    def __init__(self, store: Store, model: Optional[EmbeddingModel] = None):
         self.store = store
         self.model = model or EmbeddingModel()
 
@@ -83,7 +84,7 @@ class Indexer:
         self.store.db.commit()
         return inserted
 
-    def index_all(self, collection: str | None = None):
+    def index_all(self, collection: Optional[str] = None):
         """Index all pending documents"""
         pending = self.get_pending_hashes()
 

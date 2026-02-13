@@ -1,5 +1,6 @@
 """QMD Python - CLI interface"""
 
+from typing import Optional
 
 import click
 from rich.console import Console
@@ -95,7 +96,7 @@ def remove_collection(name: str):
 
 @cli.command()
 @click.option("--collection", "-c", help="Only index specific collection")
-def embed(collection: str | None):
+def embed(collection: Optional[str]):
     """Generate vector embeddings for documents"""
     store = get_store()
     model = EmbeddingModel()
@@ -188,7 +189,7 @@ def display_results(results, query: str, show_full: bool = False):
 @click.option("-n", default=10, help="Number of results")
 @click.option("-c", "--collection", help="Search in specific collection")
 @click.option("--full", is_flag=True, help="Show full document content")
-def search(query: str, n: int, collection: str | None, full: bool):
+def search(query: str, n: int, collection: Optional[str], full: bool):
     """BM25 full-text search"""
     store = get_store()
 
@@ -204,7 +205,7 @@ def search(query: str, n: int, collection: str | None, full: bool):
 @click.option("-n", default=10, help="Number of results")
 @click.option("-c", "--collection", help="Search in specific collection")
 @click.option("--full", is_flag=True, help="Show full document content")
-def vsearch(query: str, n: int, collection: str | None, full: bool):
+def vsearch(query: str, n: int, collection: Optional[str], full: bool):
     """Vector semantic search"""
     store = get_store()
     model = EmbeddingModel()
@@ -242,7 +243,7 @@ def vsearch(query: str, n: int, collection: str | None, full: bool):
 def query(
     query: str,
     n: int,
-    collection: str | None,
+    collection: Optional[str],
     full: bool,
     rerank: bool,
     rerank_model: str,

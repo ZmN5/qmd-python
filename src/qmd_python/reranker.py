@@ -1,6 +1,7 @@
 """QMD Python - Qwen3-Reranker cross-encoder reranking"""
 
 import warnings
+from typing import List, Optional, Tuple
 
 import torch
 
@@ -8,7 +9,7 @@ import torch
 class QwenReranker:
     """Qwen3-Reranker-0.6B cross-encoder for result reranking"""
 
-    def __init__(self, model_name: str = "Qwen/Qwen3-Reranker-0.6B", device: str | None = None):
+    def __init__(self, model_name: str = "Qwen/Qwen3-Reranker-0.6B", device: Optional[str] = None):
         """
         Initialize the Qwen reranker
 
@@ -62,7 +63,7 @@ class QwenReranker:
         self._model.eval()
 
     def rerank(
-        self, query: str, documents: list[str], batch_size: int = 8
+        self, query: str, documents: List[str], batch_size: int = 8
     ) -> list[tuple[int, float]]:
         """
         Rerank documents by relevance to query
@@ -117,7 +118,7 @@ class QwenReranker:
 
         return scores
 
-    def compute_scores(self, query: str, documents: list[str], batch_size: int = 8) -> list[float]:
+    def compute_scores(self, query: str, documents: List[str], batch_size: int = 8) -> list[float]:
         """
         Compute relevance scores for documents
 
@@ -141,7 +142,7 @@ class DummyReranker:
     """Dummy reranker for testing without model download"""
 
     def rerank(
-        self, query: str, documents: list[str], batch_size: int = 8
+        self, query: str, documents: List[str], batch_size: int = 8
     ) -> list[tuple[int, float]]:
         """Return random scores"""
         import random
@@ -150,7 +151,7 @@ class DummyReranker:
         scores.sort(key=lambda x: x[1], reverse=True)
         return scores
 
-    def compute_scores(self, query: str, documents: list[str], batch_size: int = 8) -> list[float]:
+    def compute_scores(self, query: str, documents: List[str], batch_size: int = 8) -> list[float]:
         """Return random scores"""
         import random
 

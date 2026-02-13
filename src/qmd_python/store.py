@@ -4,7 +4,7 @@ import hashlib
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Dict, List, Optional
 
 import sqlite_vec
 
@@ -56,7 +56,7 @@ class SearchResult:
 class Store:
     """Main store class for document indexing and retrieval"""
 
-    def __init__(self, db_path: str | None = None):
+    def __init__(self, db_path: Optional[str] = None):
         if db_path is None:
             cache_dir = Path.home() / ".cache" / "qmd-python"
             cache_dir.mkdir(parents=True, exist_ok=True)
@@ -231,7 +231,7 @@ class Store:
         )
         self.db.commit()
 
-    def list_collections(self) -> list[dict[str, Any]]:
+    def list_collections(self) -> List[Dict[str, Any]]:
         """List all collections"""
         cursor = self.db.execute("""
             SELECT c.*, COUNT(d.id) as doc_count
@@ -277,7 +277,7 @@ class Store:
         return Path(filename).stem
 
     def index_document(
-        self, collection: str, path: str, content: str, modified_at: str | None = None
+        self, collection: str, path: str, content: str, modified_at: Optional[str] = None
     ) -> bool:
         """Index a single document"""
         if modified_at is None:
@@ -367,7 +367,7 @@ class Store:
 
     def chunk_document(
         self, content: str, max_chars: int = 3200, overlap_chars: int = 480
-    ) -> list[dict[str, Any]]:
+    ) -> List[Dict[str, Any]]:
         """Chunk document into overlapping pieces"""
         if len(content) <= max_chars:
             return [{"text": content, "pos": 0}]
@@ -419,8 +419,8 @@ class Store:
         return chunks
 
     def search_fts(
-        self, query: str, limit: int = 20, collection: str | None = None
-    ) -> list[SearchResult]:
+        self, query: str, limit: int = 20, collection: Optional[str] = None
+    ) -> List[SearchResult]:
         """Full-text search using BM25"""
         # Build FTS5 query
         terms = query.split()
@@ -477,11 +477,11 @@ class Store:
 
     def search_vec(
         self,
-        query_embedding: list[float],
+        query_embedding: List[float],
         model_name: str,
         limit: int = 20,
-        collection: str | None = None,
-    ) -> list[SearchResult]:
+        collection: Optional[str] = None,
+    ) -> List[SearchResult]:
         """Vector similarity search"""
         # Check if vector table exists
         cursor = self.db.execute("""
@@ -582,16 +582,16 @@ class Store:
 
     @staticmethod
     def reciprocal_rank_fusion(
-        result_lists: list[list[SearchResult]],
-        weights: list[float] | None = None,
+        result_lists: List[List[SearchResult]],
+        weights: Optional[List[float]] = None,
         k: int = RRF_K,
-    ) -> list[SearchResult]:
+    ) -> List[SearchResult]:
         """Reciprocal Rank Fusion of multiple result lists"""
         if not result_lists:
             return []
 
         # Score accumulator: filepath -> (score, best_result)
-        scores: dict[str, dict[str, Any]] = {}
+        scores: Dict[str, Dict[str, Any]] = {}
 
         for list_idx, result_list in enumerate(result_lists):
             weight = weights[list_idx] if weights and list_idx < len(weights) else 1.0
@@ -633,11 +633,11 @@ class Store:
         query: str,
         embedding_model,
         limit: int = 10,
-        collection: str | None = None,
+        collection: Optional[str] = None,
         reranker=None,
         query_expander=None,
         num_expansions: int = 2,
-    ) -> list[SearchResult]:
+    ) -> List[SearchResult]:
         """
         Hybrid search: BM25 + Vector + RRF fusion + optional reranking + query expansion
 
@@ -703,8 +703,8 @@ class Store:
         return fused[:limit]
 
     def _rerank_results(
-        self, query: str, results: list[SearchResult], reranker, limit: int
-    ) -> list[SearchResult]:
+        self, query: str, results: List[SearchResult], reranker, limit: int
+    ) -> List[SearchResult]:
         """Rerank results using cross-encoder with position-aware blending"""
         # Take top candidates for reranking
         candidates = results[: min(30, len(results))]
@@ -764,7 +764,7 @@ class Store:
         blended.sort(key=lambda x: x.score, reverse=True)
         return blended[:limit]
 
-    def get_document(self, filepath: str) -> Document | None:
+    def get_document(self, filepath: str) -> Optional[Document]:
         """Get a document by filepath"""
         cursor = self.db.execute(
             """
@@ -811,7 +811,7 @@ class Store:
 
         self.db.commit()
 
-    def get_stats(self) -> dict[str, Any]:
+    def get_stats(self) -> Dict[str, Any]:
         """Get index statistics"""
         cursor = self.db.execute("""
             SELECT COUNT(*) FROM documents WHERE active = 1

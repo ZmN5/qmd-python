@@ -10,6 +10,7 @@ import sqlite3
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 warnings.filterwarnings("ignore", message=".*torch.utils.checkpoint.*")
 
@@ -31,7 +32,7 @@ class LLMCache:
 
     DEFAULT_MODEL = "Qwen/Qwen3-1.7B"
 
-    def __init__(self, db_path: str | None = None, model_name: str = DEFAULT_MODEL):
+    def __init__(self, db_path: Optional[str] = None, model_name: str = DEFAULT_MODEL):
         """
         Initialize LLM Cache
 
@@ -77,7 +78,7 @@ class LLMCache:
         key_data = f"{cache_type}:{self.model_name}:{query}"
         return hashlib.sha256(key_data.encode()).hexdigest()[:32]
 
-    def get(self, query: str, cache_type: str = "expansion") -> str | None:
+    def get(self, query: str, cache_type: str = "expansion") -> Optional[str]:
         """
         Get cached response for a query
 
@@ -180,9 +181,9 @@ class QueryExpander:
     def __init__(
         self,
         model_name: str = DEFAULT_MODEL,
-        device: str | None = None,
+        device: Optional[str] = None,
         use_cache: bool = True,
-        cache_path: str | None = None,
+        cache_path: Optional[str] = None,
     ):
         """
         Initialize query expander
