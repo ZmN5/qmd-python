@@ -25,6 +25,7 @@ dependencies = [
     "tiktoken>=0.5.0",
     "transformers>=4.30.0",
     "torch>=2.0.0",
+    "outlines>=1.2.11",
 ]
 
 [project.optional-dependencies]

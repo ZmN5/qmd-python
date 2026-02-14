@@ -1,10 +1,16 @@
-"""QMD Python - Core store module for document indexing and retrieval"""
+"""QMD Python - Core store module for document indexing and retrieval
 
+Enhanced with:
+- Token-level chunking using AutoTokenizer
+- Async chunk_document_by_tokens() method
+"""
+
+import asyncio
 import hashlib
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import sqlite_vec
 
@@ -81,6 +87,10 @@ class Store:
         # Enable WAL mode for better concurrency
         self.db.execute("PRAGMA journal_mode = WAL")
         self.db.execute("PRAGMA foreign_keys = ON")
+
+        # Tokenizer cache (lazy loaded)
+        self._tokenizer = None
+        self._tokenizer_model = None
 
         self._init_schema()
 
@@ -187,6 +197,20 @@ class Store:
         """)
 
         self.db.commit()
+
+    def _get_tokenizer(self, model_name: str = "BAAI/bge-small-en-v1.5"):
+        """Lazy load tokenizer for token-level chunking"""
+        if self._tokenizer is None or self._tokenizer_model != model_name:
+            try:
+                from transformers import AutoTokenizer
+                self._tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
+                self._tokenizer_model = model_name
+            except ImportError:
+                raise ImportError(
+                    "transformers library required for token-level chunking. "
+                    "Install with: pip install transformers"
+                )
+        return self._tokenizer
 
     def ensure_vec_table(self, dimensions: int):
         """Ensure vector table exists with correct dimensions"""
@@ -368,7 +392,7 @@ class Store:
     def chunk_document(
         self, content: str, max_chars: int = 3200, overlap_chars: int = 480
     ) -> List[Dict[str, Any]]:
-        """Chunk document into overlapping pieces"""
+        """Chunk document into overlapping pieces (character-based)"""
         if len(content) <= max_chars:
             return [{"text": content, "pos": 0}]
 
@@ -417,6 +441,151 @@ class Store:
                 char_pos = end_pos
 
         return chunks
+
+    def chunk_document_by_tokens(
+        self,
+        content: str,
+        max_tokens: int = CHUNK_SIZE_TOKENS,
+        overlap_tokens: int = CHUNK_OVERLAP_TOKENS,
+        tokenizer_model: str = "BAAI/bge-small-en-v1.5",
+    ) -> List[Dict[str, Any]]:
+        """
+        Chunk document using actual token counts from AutoTokenizer.
+        
+        Args:
+            content: Document content to chunk
+            max_tokens: Maximum tokens per chunk
+            overlap_tokens: Number of overlapping tokens between chunks
+            tokenizer_model: HuggingFace model name for tokenizer
+            
+        Returns:
+            List of chunk dicts with 'text', 'pos', and 'token_count'
+        """
+        tokenizer = self._get_tokenizer(tokenizer_model)
+        
+        # Tokenize the entire content
+        encoding = tokenizer.encode(content, add_special_tokens=False)
+        total_tokens = len(encoding)
+        
+        if total_tokens <= max_tokens:
+            return [{
+                "text": content,
+                "pos": 0,
+                "token_count": total_tokens,
+                "tokenizer": tokenizer_model
+            }]
+        
+        chunks = []
+        token_pos = 0
+        
+        while token_pos < total_tokens:
+            # Calculate end position in tokens
+            end_token_pos = min(token_pos + max_tokens, total_tokens)
+            
+            # Try to find good break point (sentence/paragraph boundary)
+            if end_token_pos < total_tokens:
+                # Look at last 30% of tokens for boundary
+                search_start = token_pos + int(max_tokens * 0.7)
+                search_end = end_token_pos
+                
+                # Decode search window to find boundaries
+                search_tokens = encoding[search_start:search_end]
+                search_text = tokenizer.decode(search_tokens)
+                
+                # Priority: paragraph > sentence > line > word
+                break_offset = -1
+                para_break = search_text.rfind("\n\n")
+                if para_break >= 0:
+                    break_offset = para_break + 2
+                else:
+                    for delim in [". ", "? ", "! ", "\n"]:
+                        idx = search_text.rfind(delim)
+                        if idx >= 0:
+                            break_offset = idx + len(delim)
+                            break
+                    if break_offset < 0:
+                        space_break = search_text.rfind(" ")
+                        if space_break >= 0:
+                            break_offset = space_break + 1
+                
+                if break_offset > 0:
+                    # Calculate new end position in tokens
+                    text_to_break = search_text[:break_offset]
+                    tokens_to_break = tokenizer.encode(text_to_break, add_special_tokens=False)
+                    end_token_pos = search_start + len(tokens_to_break)
+            
+            # Ensure progress
+            if end_token_pos <= token_pos:
+                end_token_pos = min(token_pos + max_tokens, total_tokens)
+            
+            # Extract chunk tokens
+            chunk_tokens = encoding[token_pos:end_token_pos]
+            chunk_text = tokenizer.decode(chunk_tokens)
+            
+            # Calculate character position
+            char_pos = len(tokenizer.decode(encoding[:token_pos]))
+            
+            chunks.append({
+                "text": chunk_text,
+                "pos": char_pos,
+                "token_count": len(chunk_tokens),
+                "tokenizer": tokenizer_model
+            })
+            
+            if end_token_pos >= total_tokens:
+                break
+            
+            # Move position back by overlap
+            token_pos = end_token_pos - overlap_tokens
+            if token_pos <= chunks[-1]["pos"]:
+                token_pos = end_token_pos
+        
+        return chunks
+
+    async def chunk_document_by_tokens_async(
+        self,
+        content: str,
+        max_tokens: int = CHUNK_SIZE_TOKENS,
+        overlap_tokens: int = CHUNK_OVERLAP_TOKENS,
+        tokenizer_model: str = "BAAI/bge-small-en-v1.5",
+    ) -> List[Dict[str, Any]]:
+        """
+        Async version of chunk_document_by_tokens.
+        Runs tokenization in a thread pool to avoid blocking.
+        
+        Args:
+            content: Document content to chunk
+            max_tokens: Maximum tokens per chunk
+            overlap_tokens: Number of overlapping tokens between chunks
+            tokenizer_model: HuggingFace model name for tokenizer
+            
+        Returns:
+            List of chunk dicts with 'text', 'pos', and 'token_count'
+        """
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None,
+            self.chunk_document_by_tokens,
+            content,
+            max_tokens,
+            overlap_tokens,
+            tokenizer_model
+        )
+
+    def estimate_tokens(self, text: str, tokenizer_model: str = "BAAI/bge-small-en-v1.5") -> int:
+        """
+        Estimate token count for a given text.
+        
+        Args:
+            text: Text to count tokens for
+            tokenizer_model: HuggingFace model name for tokenizer
+            
+        Returns:
+            Number of tokens
+        """
+        tokenizer = self._get_tokenizer(tokenizer_model)
+        encoding = tokenizer.encode(text, add_special_tokens=False)
+        return len(encoding)
 
     def search_fts(
         self, query: str, limit: int = 20, collection: Optional[str] = None
